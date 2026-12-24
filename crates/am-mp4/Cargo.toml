@@ -1,0 +1,9 @@
+[package]
+name = "am-mp4"
+version = "0.1.0"
+edition = "2021"
+description = "fMP4 fragment sanitizing and FairPlay AES-128-CBC sample decryption shared by am-hook and its browser wasm"
+
+[dependencies]
+aes = "0.8"
+am-alac = { path = "../am-alac" }
