@@ -174,6 +174,7 @@
 
   /** 某首歌可尝试的播放方式：开启空间化立体声时在编码本身的方式（detectModes）之前先试它 */
   function itemModes(item) {
+    if (item && item.previewUrl) return ['preview'];
     const modes = detectModes(item.codecs);
     return modes.length && jocSettings().stereo && canSpatialize(item) ? ['spatial', ...modes] : modes;
   }
@@ -487,14 +488,24 @@
     };
   }
 
-  async function resolveEntry(entry) {
-    const { variants } = await global.AmWrapper.songMaster(entry.track);
-    const best = pickPlayable(variants);
-    if (!best) throw Object.assign(new Error(t('album.noPlayable', { name: entry.name })), { noPlayable: true });
+  async function fetchPreview(entry) {
+    const country = /^[a-z]{2}$/i.test(entry.country || '') ? entry.country.toLowerCase() : 'us';
+    const res = await fetch(`/amp/v1/catalog/${country}/songs/${encodeURIComponent(entry.track)}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const song = json && Array.isArray(json.data) ? json.data[0] : null;
+    const url = song && song.attributes && Array.isArray(song.attributes.previews)
+      ? song.attributes.previews.find((p) => p && typeof p.url === 'string' && p.url)?.url
+      : '';
+    if (!url) return null;
     return {
-      ...variantItem(entry.track, best),
-      // 这首歌的全部音质，全屏播放界面的音质详情里可切换
-      variants,
+      id: `${entry.track}-preview`,
+      previewUrl: url,
+      m3u8Url: '',
+      codecs: 'mp4a.40.2',
+      label: 'Preview (30s)',
+      badge: 'Preview',
+      variants: [],
       track: entry.track,
       country: entry.country,
       title: entry.name,
@@ -505,6 +516,33 @@
       albumHref: entry.albumHref,
       artwork: entry.artwork,
     };
+  }
+
+  async function resolveEntry(entry) {
+    try {
+      const { variants } = await global.AmWrapper.songMaster(entry.track);
+      const best = pickPlayable(variants);
+      if (!best) throw Object.assign(new Error(t('album.noPlayable', { name: entry.name })), { noPlayable: true });
+      return {
+        ...variantItem(entry.track, best),
+        // 这首歌的全部音质，全屏播放界面的音质详情里可切换
+        variants,
+        track: entry.track,
+        country: entry.country,
+        title: entry.name,
+        artist: entry.artist,
+        artists: entry.artists,
+        album: entry.album,
+        href: entry.href,
+        albumHref: entry.albumHref,
+        artwork: entry.artwork,
+      };
+    } catch (err) {
+      if (err && (err.noPlayable || err.name === 'AbortError')) throw err;
+      const preview = await fetchPreview(entry).catch(() => null);
+      if (preview) return preview;
+      throw err;
+    }
   }
 
   /** 空闲的 FLAC 转码 Worker：换曲时复用，不必每首都重新加载 flac.wasm 与 flac/init.bin；空闲 30 秒后终止 */
@@ -4305,6 +4343,11 @@
      * 设置中开启了 AutoMix / 交叉淡化时交给 Mixer（规划为不过渡时它再交回 chainNext），否则无缝接续（chainNext）
      */
     prepareNext() {
+      if (this.current && this.current.mode === 'preview') {
+        this.mixer.cancel();
+        this.chainNext(null);
+        return;
+      }
       const entry = this.current ? this.upcomingEntry() : null;
       if (this.mixer.wants(entry)) {
         if (this.mixer.entry === entry) return;
@@ -4526,6 +4569,26 @@
 
     async tryMode(mode, item, resumeAt, token) {
       this.teardown();
+      if (mode === 'preview') {
+        this.audio.src = item.previewUrl;
+        this.audio.volume = this.volume;
+        this.audio.playbackRate = 1;
+        await new Promise((resolve, reject) => {
+          const onMeta = () => { cleanup(); resolve(); };
+          const onErr = () => { cleanup(); reject(new Error('Preview audio failed to load')); };
+          const cleanup = () => {
+            this.audio.removeEventListener('loadedmetadata', onMeta);
+            this.audio.removeEventListener('error', onErr);
+          };
+          this.audio.addEventListener('loadedmetadata', onMeta, { once: true });
+          this.audio.addEventListener('error', onErr, { once: true });
+        });
+        if (token !== this.playToken) return;
+        this.current.duration = Number.isFinite(this.audio.duration) ? this.audio.duration : 30;
+        if (resumeAt > 0) this.audio.currentTime = resumeAt;
+        await this.audio.play();
+        return;
+      }
       if (isPcmMode(mode)) {
         this.pcm = this.createPcm(mode, item);
         this.useSpatialOf(this.pcm);
