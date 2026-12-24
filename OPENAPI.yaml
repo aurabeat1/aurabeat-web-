@@ -1,0 +1,337 @@
+openapi: 3.1.0
+info:
+  title: AuraBeat Web API
+  version: 1.0.0
+  description: Premium music player API with Apple Music integration
+servers:
+  - url: https://your-vercel-project.vercel.app/api
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      operationId: healthCheck
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  timestamp:
+                    type: string
+                    format: date-time
+        '500':
+          description: Internal server error
+
+  /search:
+    get:
+      summary: Search for music
+      operationId: searchMusic
+      parameters:
+        - name: term
+          in: query
+          required: true
+          schema:
+            type: string
+            example: "Bohemian Rhapsody"
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: string
+            description: Optional specific ID lookup
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResults'
+        '400':
+          description: Missing search term
+        '500':
+          description: Search failed
+
+  /albums/{id}:
+    get:
+      summary: Get album details
+      operationId: getAlbum
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Album details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlbumDetails'
+        '400':
+          description: Missing album ID
+        '404':
+          description: Album not found
+        '500':
+          description: Server error
+
+  /artists/{id}:
+    get:
+      summary: Get artist details
+      operationId: getArtist
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Artist details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtistDetails'
+        '400':
+          description: Missing artist ID
+        '404':
+          description: Artist not found
+        '500':
+          description: Server error
+
+  /tracks/{id}:
+    get:
+      summary: Get track details
+      operationId: getTrack
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Track details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackDetails'
+        '400':
+          description: Missing track ID
+        '404':
+          description: Track not found
+        '500':
+          description: Server error
+
+  /lyrics/{id}:
+    get:
+      summary: Get lyrics
+      operationId: getLyrics
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Lyrics data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LyricsResponse'
+        '400':
+          description: Missing lyrics ID
+        '404':
+          description: Lyrics not available
+        '500':
+          description: Server error
+
+  /config:
+    get:
+      summary: Get application configuration
+      operationId: getConfig
+      responses:
+        '200':
+          description: Configuration status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiConfig'
+
+components:
+  schemas:
+    SearchResults:
+      type: object
+      properties:
+        songs:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Song'
+            count:
+              type: integer
+        albums:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Album'
+            count:
+              type: integer
+        artists:
+          type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Artist'
+            count:
+              type: integer
+
+    Song:
+      type: object
+      required: [id, attributes]
+      properties:
+        id:
+          type: string
+        attributes:
+          $ref: '#/components/schemas/SongAttributes'
+
+    SongAttributes:
+      type: object
+      properties:
+        name:
+          type: string
+        artistName:
+          type: string
+        duration:
+          type: integer
+
+    Album:
+      type: object
+      required: [id, attributes]
+      properties:
+        id:
+          type: string
+        attributes:
+          $ref: '#/components/schemas/AlbumAttributes'
+
+    AlbumAttributes:
+      type: object
+      properties:
+        name:
+          type: string
+        artistName:
+          type: string
+        releaseDate:
+          type: string
+        totalTracks:
+          type: integer
+
+    Artist:
+      type: object
+      required: [id, attributes]
+      properties:
+        id:
+          type: string
+        attributes:
+          $ref: '#/components/schemas/ArtistAttributes'
+
+    ArtistAttributes:
+      type: object
+      properties:
+        name:
+          type: string
+        genreNames:
+          type: array
+          items:
+            type: string
+
+    TrackDetails:
+      type: object
+      required: [id, attributes]
+      properties:
+        id:
+          type: string
+        attributes:
+          $ref: '#/components/schemas/TrackDetailsAttributes'
+
+    TrackDetailsAttributes:
+      type: object
+      properties:
+        name:
+          type: string
+        artistName:
+          type: string
+        albumName:
+          type: string
+        duration:
+          type: integer
+        trackNumber:
+          type: integer
+        discNumber:
+          type: integer
+
+    LyricsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/LyricsData'
+
+    LyricsData:
+      type: object
+      required: [attributes]
+      properties:
+        attributes:
+          $ref: '#/components/schemas/LyricsAttributes'
+
+    LyricsAttributes:
+      type: object
+      properties:
+        text:
+          type: string
+        lastRefreshed:
+          type: string
+          format: date-time
+
+    ApiConfig:
+      type: object
+      properties:
+        appName:
+          type: string
+        version:
+          type: string
+        appleMusic:
+          $ref: '#/components/schemas/AppleMusicConfig'
+
+    AppleMusicConfig:
+      type: object
+      properties:
+        isConfigured:
+          type: boolean
+        teamId:
+          type: string
+          description: Apple Developer Team ID (masked in logs)
+        developerToken:
+          type: string
+          description: Omitted for security
+        developerToken:
+          type: string
+          description: JWT bearer token for Apple Music API
+```
